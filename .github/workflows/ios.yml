@@ -56,22 +56,30 @@ jobs:
       - name: 编译（强制关闭签名）
         working-directory: src
         run: |
+          set -o pipefail
           xcodebuild -workspace ios/Runner.xcworkspace \
             -scheme Runner \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build/ios_out \
             IPHONEOS_DEPLOYMENT_TARGET=15.0 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS="" \
-            build | tail -80
+            build 2>&1 | tail -120
+          echo "==== 产物目录 ===="
+          ls -R build/ios_out/Build/Products | head -40
       - name: 打包 IPA
         working-directory: src
         run: |
-          mkdir -p Payload
-          cp -R build/ios_out/Build/Products/Release-iphoneos/Runner.app Payload/
+          set -e
+          APP=build/ios_out/Build/Products/Release-iphoneos/Runner.app
+          test -d "$APP" || { echo "找不到 Runner.app"; exit 1; }
+          du -sh "$APP"
+          rm -rf Payload && mkdir -p Payload
+          cp -R "$APP" Payload/
           zip -qry ../bubble-unsigned.ipa Payload
           ls -lh ../bubble-unsigned.ipa
       - uses: actions/upload-artifact@v4
