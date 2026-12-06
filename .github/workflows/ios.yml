@@ -16,23 +16,36 @@ jobs:
           cache: true
       - name: 生成 iOS 工程
         working-directory: src
-        run: flutter create --platforms=ios --org com.bubblewater --project-name bubble_ios .
+        run: |
+          flutter create --platforms=ios --org com.bubblewater --project-name bubble_ios .
+          flutter pub get
       - name: 注入后台播放
         working-directory: src
         run: |
           P=ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
-      - name: 编译
+      - name: 安装 Pods
+        working-directory: src/ios
+        run: pod install --repo-update
+      - name: 编译（强制关闭签名）
         working-directory: src
         run: |
-          flutter pub get
-          flutter build ios --release --no-codesign
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios_out \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build | tail -60
       - name: 打包 IPA
         working-directory: src
         run: |
           mkdir -p Payload
-          cp -R build/ios/iphoneos/Runner.app Payload/
+          cp -R build/ios_out/Build/Products/Release-iphoneos/Runner.app Payload/
           zip -qry ../bubble-unsigned.ipa Payload
           ls -lh ../bubble-unsigned.ipa
       - uses: actions/upload-artifact@v4
