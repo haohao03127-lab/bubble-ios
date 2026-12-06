@@ -30,7 +30,7 @@ jobs:
         working-directory: src
         run: |
           cat > ios/Podfile <<'POD'
-          platform :ios, '13.0'
+          platform :ios, '15.0'
           project 'Runner', { 'Debug' => :debug, 'Profile' => :release, 'Release' => :release }
           def flutter_root
             p = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
@@ -61,6 +61,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build/ios_out \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
