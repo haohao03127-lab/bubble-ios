@@ -26,7 +26,7 @@ jobs:
           P=ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
-      - name: 写 Podfile 并安装
+      - name: 写 Podfile 并干净安装
         working-directory: src
         run: |
           cat > ios/Podfile <<'POD'
@@ -52,7 +52,11 @@ jobs:
             end
           end
           POD
-          cd ios && pod install --repo-update
+          cd ios
+          rm -rf Pods Podfile.lock .symlinks
+          pod install --repo-update
+          echo "---- 校验 ----"
+          diff <(sort Podfile.lock) <(sort Pods/Manifest.lock) >/dev/null && echo "lock 一致" || echo "lock 不一致"
       - name: 编译（强制关闭签名）
         working-directory: src
         run: |
@@ -70,9 +74,8 @@ jobs:
             build > xcode.log 2>&1
           STATUS=$?
           echo "==== 错误行 ===="
-          grep -n -iE "error:|Error:|fatal error|not found" xcode.log | head -40 || true
-          echo "==== 日志尾部 ===="
-          tail -60 xcode.log
+          grep -n -iE "error:|fatal error" xcode.log | head -40 || true
+          tail -40 xcode.log
           exit $STATUS
       - name: 上传日志
         if: always()
