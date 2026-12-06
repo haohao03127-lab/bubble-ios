@@ -14,7 +14,7 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: 生成 iOS 工程
+      - name: 生成 iOS 工程（关闭 SPM）
         working-directory: src
         run: |
           flutter create --platforms=ios --org com.bubblewater --project-name bubble_ios .
@@ -27,25 +27,68 @@ jobs:
           P=ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
-      - name: 编译（Flutter 官方路径，跳过签名）
+      - name: 写 Podfile 并安装
         working-directory: src
         run: |
-          set -o pipefail
-          flutter build ios --release --no-codesign 2>&1 | tee build.log | tail -60
+          cat > ios/Podfile <<'POD'
+          platform :ios, '15.0'
+          project 'Runner', { 'Debug' => :debug, 'Profile' => :release, 'Release' => :release }
+          def flutter_root
+            p = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+            File.foreach(p) do |line|
+              m = line.match(/FLUTTER_ROOT\=(.*)/)
+              return m[1].strip if m
+            end
+            raise "FLUTTER_ROOT not found"
+          end
+          require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+          flutter_ios_podfile_setup
+          target 'Runner' do
+            use_frameworks!
+            flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+          end
+          post_install do |installer|
+            installer.pods_project.targets.each do |t|
+              flutter_additional_ios_build_settings(t)
+            end
+          end
+          POD
+          cd ios
+          rm -rf Pods Podfile.lock
+          pod install --repo-update
+      - name: 编译（xcodebuild 强制关闭签名）
+        working-directory: src
+        run: |
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios_out \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build > xcode.log 2>&1
+          STATUS=$?
+          echo "==== 错误行 ===="
+          grep -n -iE "error:|fatal error" xcode.log | head -30 || true
+          tail -40 xcode.log
+          exit $STATUS
       - name: 上传日志
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
-          path: src/build.log
+          name: xcode-log
+          path: src/xcode.log
       - name: 打包 IPA
         if: success()
         working-directory: src
         run: |
           set -e
-          APP=$(find build/ios -name Runner.app -type d | head -1)
-          echo "APP=$APP"
-          test -n "$APP" || { echo "没找到 Runner.app"; exit 1; }
+          APP=build/ios_out/Build/Products/Release-iphoneos/Runner.app
+          test -d "$APP" || { echo "找不到 Runner.app"; exit 1; }
           du -sh "$APP"
           rm -rf Payload && mkdir -p Payload
           cp -R "$APP" Payload/
