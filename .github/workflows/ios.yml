@@ -56,7 +56,6 @@ jobs:
       - name: 编译（强制关闭签名）
         working-directory: src
         run: |
-          set -o pipefail
           xcodebuild -workspace ios/Runner.xcworkspace \
             -scheme Runner \
             -configuration Release \
@@ -68,10 +67,21 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS="" \
-            build 2>&1 | tail -120
-          echo "==== 产物目录 ===="
-          ls -R build/ios_out/Build/Products | head -40
+            build > xcode.log 2>&1
+          STATUS=$?
+          echo "==== 错误行 ===="
+          grep -n -iE "error:|Error:|fatal error|not found" xcode.log | head -40 || true
+          echo "==== 日志尾部 ===="
+          tail -60 xcode.log
+          exit $STATUS
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-log
+          path: src/xcode.log
       - name: 打包 IPA
+        if: success()
         working-directory: src
         run: |
           set -e
@@ -83,6 +93,7 @@ jobs:
           zip -qry ../bubble-unsigned.ipa Payload
           ls -lh ../bubble-unsigned.ipa
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: bubble-unsigned-ipa
           path: bubble-unsigned.ipa
