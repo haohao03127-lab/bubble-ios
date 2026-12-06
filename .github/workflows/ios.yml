@@ -25,9 +25,11 @@ jobs:
           P=ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
-      - name: 安装 Pods
-        working-directory: src/ios
-        run: pod install --repo-update
+      - name: 生成 Podfile 与 Pods
+        working-directory: src
+        run: |
+          flutter build ios --config-only --release
+          ls ios
       - name: 编译（强制关闭签名）
         working-directory: src
         run: |
@@ -40,7 +42,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS="" \
-            build | tail -60
+            build | tail -80
       - name: 打包 IPA
         working-directory: src
         run: |
