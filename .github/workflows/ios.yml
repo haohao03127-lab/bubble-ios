@@ -19,17 +19,40 @@ jobs:
         run: |
           flutter create --platforms=ios --org com.bubblewater --project-name bubble_ios .
           flutter pub get
+          flutter precache --ios
       - name: 注入后台播放
         working-directory: src
         run: |
           P=ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
-      - name: 生成 Podfile 与 Pods
+      - name: 写 Podfile 并安装
         working-directory: src
         run: |
-          flutter build ios --config-only --release
-          ls ios
+          cat > ios/Podfile <<'POD'
+          platform :ios, '13.0'
+          project 'Runner', { 'Debug' => :debug, 'Profile' => :release, 'Release' => :release }
+          def flutter_root
+            p = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+            File.foreach(p) do |line|
+              m = line.match(/FLUTTER_ROOT\=(.*)/)
+              return m[1].strip if m
+            end
+            raise "FLUTTER_ROOT not found"
+          end
+          require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+          flutter_ios_podfile_setup
+          target 'Runner' do
+            use_frameworks!
+            flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+          end
+          post_install do |installer|
+            installer.pods_project.targets.each do |t|
+              flutter_additional_ios_build_settings(t)
+            end
+          end
+          POD
+          cd ios && pod install --repo-update
       - name: 编译（强制关闭签名）
         working-directory: src
         run: |
