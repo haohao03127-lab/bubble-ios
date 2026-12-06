@@ -1,0 +1,41 @@
+name: build-ios-ipa
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: 解压工程
+        run: unzip -o bubble_ios_project.zip -d src && ls src
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: 生成 iOS 工程
+        working-directory: src
+        run: flutter create --platforms=ios --org com.bubblewater --project-name bubble_ios .
+      - name: 注入后台播放
+        working-directory: src
+        run: |
+          P=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
+      - name: 编译
+        working-directory: src
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+      - name: 打包 IPA
+        working-directory: src
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry ../bubble-unsigned.ipa Payload
+          ls -lh ../bubble-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bubble-unsigned-ipa
+          path: bubble-unsigned.ipa
