@@ -11,7 +11,14 @@ jobs:
       - name: 解压工程
         run: unzip -o bubble_ios_project.zip -d src && ls src
       - name: 修正已知语法问题
-        run: sed -i 's/const Colors\.white/Colors.white/g' src/lib/main.dart
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('src/lib/main.dart')
+          s = p.read_text()
+          p.write_text(s.replace('const Colors.white', 'Colors.white'))
+          print('patched const Colors.white')
+          PY
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
